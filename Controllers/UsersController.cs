@@ -30,7 +30,7 @@ public class UsersController : ControllerBase
         var userDtos = await _context.Users
             .ProjectTo<UserResponseDto>(_mapper.ConfigurationProvider)
             .ToListAsync();
-        
+
         return Ok(userDtos);
     }
 
@@ -57,8 +57,8 @@ public class UsersController : ControllerBase
         if (user == null) return NotFound();
 
         // Map DTO to the existing entity instance
-        _mapper.Map(userDto, user); 
-        
+        _mapper.Map(userDto, user);
+
         _context.Entry(user).State = EntityState.Modified;
 
         try
@@ -100,10 +100,10 @@ public class UsersController : ControllerBase
 
         // Set server-side fields
         user.CreatedAt = DateTime.UtcNow;
-        user.LastLogin = DateTime.UtcNow; 
+        user.LastLogin = DateTime.UtcNow;
 
         _context.Users.Add(user);
-        
+
         try
         {
             await _context.SaveChangesAsync();
@@ -114,11 +114,11 @@ public class UsersController : ControllerBase
             if (HandlePostgresUniqueConstraintViolation(ex, out IActionResult? result))
             {
                 // Returns 409 Conflict if unique constraint is violated
-                return result!; 
+                return result!;
             }
             throw; // Re-throw other unexpected database errors
         }
-        
+
         // Map the saved Entity back to a DTO for the response
         var responseDto = _mapper.Map<UserResponseDto>(user);
 
@@ -134,7 +134,7 @@ public class UsersController : ControllerBase
         if (user == null) return NotFound();
 
         _context.Users.Remove(user);
-        
+
         try
         {
             await _context.SaveChangesAsync();
@@ -145,7 +145,7 @@ public class UsersController : ControllerBase
             // PostgreSQL Error Code '23503' means 'foreign_key_violation'
             if (ex.InnerException is PostgresException pgEx && pgEx.SqlState == "23503")
             {
-                 // Return 409 Conflict because the user is still a dependency
+                // Return 409 Conflict because the user is still a dependency
                 return Conflict(new { error = $"Cannot delete user because they are still referenced by other data (e.g., as an owner of a project or group). Constraint: {pgEx.ConstraintName}" });
             }
             throw; // Re-throw other unexpected database errors
@@ -158,7 +158,7 @@ public class UsersController : ControllerBase
     // FIX: Made 'result' nullable (IActionResult?) and added NotNullWhen attribute.
     private bool HandlePostgresUniqueConstraintViolation(DbUpdateException ex, [NotNullWhen(true)] out IActionResult? result)
     {
-        result = null; 
+        result = null;
         if (ex.InnerException is PostgresException pgEx && pgEx.SqlState == "23505")
         {
             // PostgreSQL Error Code '23505' means 'unique_violation'
@@ -176,5 +176,25 @@ public class UsersController : ControllerBase
             }
         }
         return false;
+    }
+
+    [HttpGet("search")]
+    public async Task<ActionResult<UserSecretDto>> GetUserByEmail([FromQuery] string email)
+    {
+        var user = await _context.Users
+            .Where(u => u.Email == email)
+            .Select(u => new UserSecretDto(
+                u.Id,
+                u.Username,
+                u.Email,
+                u.PasswordHash, // 👈 This is the secret sauce needed for login
+                u.Role,
+                u.Avatar
+            ))
+            .FirstOrDefaultAsync();
+
+        if (user == null) return NotFound();
+
+        return Ok(user);
     }
 }

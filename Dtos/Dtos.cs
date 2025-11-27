@@ -48,6 +48,15 @@ public record UserResponseDto(
     string? Avatar
 );
 
+public record UserSecretDto(
+    int Id,
+    string Username,
+    string Email,
+    string PasswordHash, // The "dumb" API just hands this over
+    UserRole Role,
+    byte[]? Avatar
+);
+
 // ===================================
 // PROJECT DTOs
 // ===================================
